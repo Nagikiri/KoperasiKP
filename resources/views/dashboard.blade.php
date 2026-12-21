@@ -35,7 +35,6 @@
 
     // F2c B (revisi K3), F2d A.3: rincian kartu ringkasan. Tanda ASCII; positif naik, negatif turun, nol stone-900.
     $warnaBersih = ['setor' => 'text-naik', 'tarik' => 'text-turun', 'nol' => 'text-stone-900'];
-    $bersihHariIni = round($aktivitasHariIni['total_setor'] - $aktivitasHariIni['total_tarik'], 2);
     $enamBulan = $grafikArus['periode']['enam_bulan'];
     $bulanLalu = fn (array $nilai) => (float) ($nilai[count($nilai) - 2] ?? 0);
 
@@ -46,7 +45,6 @@
             'nilai' => Format::rupiah($totalSaldo),
             'rincian' => [
                 ['label' => 'Bersih bulan ini', 'nilai' => $bertanda($bersihBulanIni), 'warna' => $warnaBersih[$nadaTanda($bersihBulanIni)]],
-                ['label' => 'Bersih hari ini', 'nilai' => $bertanda($bersihHariIni), 'warna' => $warnaBersih[$nadaTanda($bersihHariIni)]],
             ],
         ],
         [
@@ -55,7 +53,6 @@
             'nilai' => $ringkasanAnggota['aktif'],
             'rincian' => [
                 ['label' => 'Baru bulan ini', 'nilai' => $ringkasanAnggota['baru_bulan_ini']],
-                ['label' => 'Nonaktif', 'nilai' => $ringkasanAnggota['nonaktif']],
             ],
         ],
         [
@@ -63,7 +60,6 @@
             'label' => 'Setoran bulan ini',
             'nilai' => Format::rupiah($aktivitasBulanIni['total_setor']),
             'rincian' => [
-                ['label' => 'Hari ini', 'nilai' => Format::rupiah($aktivitasHariIni['total_setor'])],
                 ['label' => 'Bulan lalu', 'nilai' => Format::rupiah($bulanLalu($enamBulan['setor']))],
             ],
         ],
@@ -72,7 +68,6 @@
             'label' => 'Penarikan bulan ini',
             'nilai' => Format::rupiah($aktivitasBulanIni['total_tarik']),
             'rincian' => [
-                ['label' => 'Hari ini', 'nilai' => Format::rupiah($aktivitasHariIni['total_tarik'])],
                 ['label' => 'Bulan lalu', 'nilai' => Format::rupiah($bulanLalu($enamBulan['tarik']))],
             ],
         ],
@@ -97,12 +92,6 @@
     ];
     // I.1.3: nominal dipecah "Rp" | angka, supaya hanya boleh turun baris setelah "Rp".
     $pecahRp = fn (string $teks) => explode(' ', $teks, 2) + [1 => ''];
-    $persamaan = [
-        ['kunci' => 'saldo_awal', 'label' => 'Saldo awal', 'nilai' => $rupiahMinus($ringkasanAwal['saldo_awal']), 'operator' => '+'],
-        ['kunci' => 'total_setor', 'label' => 'Setoran', 'nilai' => Format::rupiah($ringkasanAwal['total_setor']), 'operator' => '-'],
-        ['kunci' => 'total_tarik', 'label' => 'Penarikan', 'nilai' => Format::rupiah($ringkasanAwal['total_tarik']), 'operator' => '='],
-        ['kunci' => 'saldo_akhir', 'label' => 'Saldo akhir', 'nilai' => $rupiahMinus($ringkasanAwal['saldo_akhir']), 'operator' => null],
-    ];
     // C.3 (F2c) nama kolom pertama tabel; teks yang sama ada di arus-simpanan.js.
     // F2c D.3 bilah filter transaksi terbaru.
     $segmenTransaksi = ['' => 'Semua', TransaksiSimpanan::SETOR => 'Setoran', TransaksiSimpanan::TARIK => 'Penarikan'];
@@ -114,7 +103,7 @@
 
 <x-app-layout>
     {{-- D.1 Kepala halaman --}}
-    <x-ui.page-header :title="Format::sapaan(now()).', '.auth()->user()->nama" :subtitle="$kalimatStatus">
+    <x-ui.page-header title="Dashboard" :subtitle="$kalimatStatus">
         <x-slot:actions>
             <div data-aksi-cepat class="flex flex-wrap items-center gap-2">
                 <x-ui.button variant="secondary" :href="route('anggota.create')">Tambah anggota</x-ui.button>
@@ -125,7 +114,7 @@
     </x-ui.page-header>
 
     <div class="grid grid-cols-12 items-stretch gap-6">
-        {{-- F2c B (revisi K): empat kartu ringkasan putih sama lebar, rincian dua baris. --}}
+        {{-- F2c B (revisi K): empat kartu ringkasan putih sama lebar, rincian satu baris. --}}
         <div class="col-span-12 grid grid-cols-1 items-stretch gap-6 sm:grid-cols-2 xl:grid-cols-4">
             @foreach ($kartuRingkasan as $kartu)
                 <x-ui.stat class="h-full" :label="$kartu['label']" :value="$kartu['nilai']" :rincian="$kartu['rincian']" :data-kartu-ringkasan="$kartu['jangkar']" />
@@ -136,9 +125,8 @@
         <x-ui.card class="col-span-12 flex h-full flex-col xl:col-span-8" padding="none" :header-border="false" data-kartu-arus>
             <x-slot:header>
                 <div class="w-full min-w-0">
-                    <p class="text-sm text-stone-500">Saldo simpanan</p>
+                    <h2 class="text-base font-semibold text-stone-900">Arus simpanan</h2>
                     <p data-arus-diperbarui class="mt-0.5 text-xs text-stone-400">Diperbarui {{ now()->translatedFormat('j M, H.i') }}</p>
-                    <p data-arus-saldo class="mt-1 whitespace-nowrap text-[28px] font-semibold leading-tight text-stone-900 tabular-nums">{{ $rupiahMinus($ringkasanAwal['saldo_akhir']) }}</p>
 
                     {{-- F2d I.1: tiga kotak sama tinggi; isi = label, nominal (tanpa terpotong/ellipsis), jumlah transaksi. --}}
                     <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -198,21 +186,6 @@
                         </div>
                     </div>
                     <script type="application/json" id="data-grafik">@json($grafikArus)</script>
-
-                    {{-- F2d C.5 baris persamaan: saldo awal + setoran - penarikan = saldo akhir. --}}
-                    <div data-arus-persamaan class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 px-6 pb-5">
-                        <div class="grid flex-1 grid-cols-2 gap-x-4 gap-y-3 sm:flex sm:flex-none sm:items-end sm:gap-3">
-                            @foreach ($persamaan as $suku)
-                                <div class="min-w-0">
-                                    <p class="text-xs text-stone-500">{{ $suku['label'] }}</p>
-                                    <p data-persamaan="{{ $suku['kunci'] }}" class="whitespace-nowrap text-sm font-semibold text-stone-900 tabular-nums">{{ $suku['nilai'] }}</p>
-                                </div>
-                                @if ($suku['operator'])
-                                    <span class="hidden pb-0.5 text-sm text-stone-400 sm:block" aria-hidden="true">{{ $suku['operator'] }}</span>
-                                @endif
-                            @endforeach
-                        </div>
-                    </div>
                 @else
                     <x-ui.empty class="flex-1 justify-center" icon="chart-bar" title="Belum ada transaksi" description="Grafik akan terisi setelah ada setoran atau penarikan." />
                 @endif
@@ -373,24 +346,28 @@
 
                     <section class="mt-6" data-info-anggota data-ringkasan-kelompok="anggota">
                         <h3 class="text-xs font-medium text-stone-500">Informasi anggota</h3>
-                        <div class="mt-2 grid grid-cols-2 gap-3">
+                        <div class="mt-2 space-y-2">
                             @if ($ringkasanSebaran['rata_rata_aktif'] !== null)
-                                <div class="rounded-md border border-stone-200 p-3" data-ringkasan-baris="rata_rata_aktif">
-                                    <p class="text-sm text-stone-500">Rata-rata per anggota aktif</p>
-                                    <p class="mt-1 font-medium text-stone-900 tabular-nums">{{ Format::rupiah($ringkasanSebaran['rata_rata_aktif']) }}</p>
+                                <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-md border border-stone-200 p-3" data-ringkasan-baris="rata_rata_aktif">
+                                    <p class="whitespace-nowrap text-sm text-stone-500">Rata-rata per anggota aktif</p>
+                                    <p class="ml-auto whitespace-nowrap font-medium text-stone-900 tabular-nums">{{ Format::rupiah($ringkasanSebaran['rata_rata_aktif']) }}</p>
                                 </div>
                             @endif
-                            <div @class(['rounded-md border border-stone-200 p-3', 'col-span-2' => $ringkasanSebaran['rata_rata_aktif'] === null]) data-ringkasan-baris="wajib_masuk_bulan_ini">
-                                <p class="text-sm text-stone-500">Wajib masuk bulan ini</p>
-                                <p class="mt-1 font-medium text-stone-900 tabular-nums">{{ Format::rupiah($ringkasanSebaran['wajib_masuk_bulan_ini']) }}</p>
+                            <div class="rounded-md border border-stone-200 p-3" data-ringkasan-baris="wajib_masuk_bulan_ini">
+                                <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                                    <p class="whitespace-nowrap text-sm text-stone-500">Wajib masuk bulan ini</p>
+                                    <p class="ml-auto whitespace-nowrap font-medium text-stone-900 tabular-nums">{{ Format::rupiah($ringkasanSebaran['wajib_masuk_bulan_ini']) }}</p>
+                                </div>
                                 <div class="mt-2 h-1 overflow-hidden rounded-sm bg-stone-100" role="progressbar" aria-label="Anggota aktif yang sudah setor wajib bulan ini"
                                      aria-valuemin="0" aria-valuemax="{{ $aktifWajib }}" aria-valuenow="{{ $sudahWajib }}" data-progres-wajib>
                                     <div class="h-full bg-setor" style="width: {{ $persenWajib }}%"></div>
                                 </div>
-                                <p data-wajib-sudah class="mt-1.5 text-xs text-stone-500 tabular-nums">{{ $sudahWajib }} dari {{ $aktifWajib }} sudah setor</p>
-                                @if ($jumlahBelumSetorWajib > 0)
-                                    <a href="#belum-setor-wajib" data-tautan-wajib-belum class="mt-1 inline-block text-xs font-medium text-stone-600 hover:text-stone-900">{{ $jumlahBelumSetorWajib }} belum setor →</a>
-                                @endif
+                                <div class="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                                    <p data-wajib-sudah class="whitespace-nowrap text-xs text-stone-500 tabular-nums">{{ $sudahWajib }} dari {{ $aktifWajib }} sudah setor</p>
+                                    @if ($jumlahBelumSetorWajib > 0)
+                                        <a href="#belum-setor-wajib" data-tautan-wajib-belum class="ml-auto whitespace-nowrap text-xs font-medium text-stone-600 hover:text-stone-900">{{ $jumlahBelumSetorWajib }} belum setor →</a>
+                                    @endif
+                                </div>
                             </div>
                         </div>
                     </section>

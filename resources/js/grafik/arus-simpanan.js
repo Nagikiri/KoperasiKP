@@ -326,10 +326,8 @@ function pasangGrafikArus(kanvas) {
     const kartu = kanvas.closest('[data-kartu-arus]') ?? document;
     const kotak = (kunci) => kartu.querySelector(`[data-arus-kotak="${kunci}"]`);
     const elemen = {
-        saldo: kartu.querySelector('[data-arus-saldo]'),
         kotak: { setor: kotak('setor'), tarik: kotak('tarik'), selisih: kotak('selisih') },
         periodeTeks: [...kartu.querySelectorAll('[data-arus-periode-teks]')],
-        persamaan: kartu.querySelector('[data-arus-persamaan]'),
         tabel: kartu.querySelector('[data-arus-tabel]'),
         kolomPertama: kartu.querySelector('[data-arus-kolom-pertama]'),
         labelTampilan: kartu.querySelector('[data-tampilan-label]'),
@@ -497,7 +495,7 @@ function pasangGrafikArus(kanvas) {
         });
     }
 
-    // F2d I.1–I.2: tiga kotak (label, nominal, jumlah transaksi) dan baris persamaan mengikuti periode aktif.
+    // F2d I.1–I.2: tiga kotak (label, nominal, jumlah transaksi) mengikuti periode aktif.
     function perbaruiKotak(periode) {
         const { ringkasan } = periode;
         const isi = (wadah, pemilih, teks) => {
@@ -531,20 +529,11 @@ function pasangGrafikArus(kanvas) {
             nilai.classList.add(bersih > 0 ? 'text-naik' : bersih < 0 ? 'text-turun' : 'text-stone-900');
         }
         isi(elemen.kotak.selisih, '[data-arus-jumlah]', `${jumlahSetor + jumlahTarik} transaksi`);
-
-        if (elemen.persamaan) {
-            isi(elemen.persamaan, '[data-persamaan="saldo_awal"]', rupiah(Number(ringkasan.saldo_awal)));
-            isi(elemen.persamaan, '[data-persamaan="total_setor"]', rupiah(Number(ringkasan.total_setor)));
-            isi(elemen.persamaan, '[data-persamaan="total_tarik"]', rupiah(Number(ringkasan.total_tarik)));
-            isi(elemen.persamaan, '[data-persamaan="saldo_akhir"]', rupiah(Number(ringkasan.saldo_akhir)));
-        }
     }
 
     function perbaruiKepala() {
         const periode = periodeAktif();
-        const { ringkasan } = periode;
 
-        elemen.saldo.textContent = rupiah(ringkasan.saldo_akhir);
         perbaruiKotak(periode);
 
         elemen.tab.forEach((tombol) => {

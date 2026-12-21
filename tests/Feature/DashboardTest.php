@@ -68,9 +68,9 @@ class DashboardTest extends TestCase
         $response->assertOk();
         // Baru bulan ini = tanggal_bergabung di bulan berjalan, aktif maupun nonaktif.
         $response->assertViewHas('ringkasanAnggota', ['aktif' => 3, 'nonaktif' => 1, 'baru_bulan_ini' => 3]);
+        // Kartu hanya satu baris rincian; jumlah nonaktif tetap ada di data view.
         $this->assertSame([
             'Baru bulan ini' => ['3', 'text-stone-900'],
-            'Nonaktif' => ['1', 'text-stone-900'],
         ], $this->rincianKartu($response->getContent(), 'anggota'));
     }
 
@@ -489,17 +489,19 @@ class DashboardTest extends TestCase
         $response->assertSee('+Rp 100.000');
     }
 
-    public function test_sapaan_mengikuti_jam_dan_kalimat_status_berurutan(): void
+    public function test_judul_dashboard_dan_kalimat_status_berurutan(): void
     {
         $this->admin->update(['nama' => 'Admin Koperasi']);
 
+        // Judul halaman berupa teks tetap "Dashboard", tanpa sapaan dan nama.
         // 3. Tanpa transaksi hari ini dan tanpa anggota yang belum setor wajib.
         $this->actingAs($this->admin)->get(route('dashboard'))
-            ->assertSee('<h1 class="text-[26px] font-semibold tracking-tight text-stone-900">Selamat pagi, Admin Koperasi</h1>', false)
+            ->assertSee('<h1 class="text-[26px] font-semibold tracking-tight text-stone-900">Dashboard</h1>', false)
+            ->assertDontSee('Selamat pagi, Admin Koperasi')
             ->assertSee('Belum ada transaksi hari ini.');
 
         Carbon::setTestNow('2026-11-12 19:30:00');
-        $this->actingAs($this->admin)->get(route('dashboard'))->assertSee('Selamat malam, Admin Koperasi');
+        $this->actingAs($this->admin)->get(route('dashboard'))->assertDontSee('Selamat malam');
         Carbon::setTestNow('2026-11-12 10:00:00');
 
         // 2. Ada transaksi hari ini, semua anggota aktif sudah setor wajib.
@@ -724,7 +726,10 @@ class DashboardTest extends TestCase
             $teksKartu .= ' '.$teks->textContent;
         }
         $teksKartu = preg_replace('/\s+/', ' ', $teksKartu);
-        $this->assertStringContainsString('Saldo simpanan', $teksKartu);
+        // Judul "Arus simpanan" menggantikan label dan nominal "Saldo simpanan".
+        $this->assertSame('Arus simpanan', $this->teksDi($xpath, '//*[@data-kartu-arus]//h2'));
+        $this->assertStringNotContainsString('Saldo simpanan', $teksKartu);
+        $this->assertSame(0, $xpath->query('//*[@data-arus-saldo]')->length);
         $this->assertStringNotContainsString('6 bulan terakhir', $teksKartu);
         $this->assertSame(0, $xpath->query('//*[@data-arus-chip]')->length);
         $this->assertSame(0, $xpath->query('//*[@data-arus-legenda-saldo]')->length);
@@ -787,7 +792,7 @@ class DashboardTest extends TestCase
         $this->assertSame('0 transaksi', $this->teksDi($xpath, '//*[@data-arus-kotak="selisih"]//*[@data-arus-jumlah]'));
     }
 
-    public function test_tiga_kotak_dan_baris_persamaan_periode_default_dengan_angka_benar(): void
+    public function test_tiga_kotak_periode_default_dengan_angka_benar_tanpa_persamaan(): void
     {
         Carbon::setTestNow('2026-11-12 14:30:00');
         $anggota = Anggota::factory()->create(['tanggal_bergabung' => '2025-01-01']);
@@ -803,7 +808,8 @@ class DashboardTest extends TestCase
         $xpath = $this->xpath($response->getContent());
 
         $this->assertSame('Diperbarui 12 Nov, 14.30', $this->teksDi($xpath, '//*[@data-arus-diperbarui]'));
-        $this->assertSame('Rp 1.050.000', $this->teksDi($xpath, '//*[@data-arus-saldo]'));
+        // Nominal saldo besar dihapus dari kepala kartu.
+        $this->assertSame(0, $xpath->query('//*[@data-arus-saldo]')->length);
 
         $kotak = fn (string $kunci, string $bagian) => $this->teksDi($xpath, "//*[@data-arus-kotak=\"{$kunci}\"]//*[@{$bagian}]");
         $this->assertSame(['setor', 'tarik', 'selisih'], array_map(fn ($n) => $n->getAttribute('data-arus-kotak'), iterator_to_array($xpath->query('//*[@data-arus-kotak]'))));
@@ -826,16 +832,12 @@ class DashboardTest extends TestCase
         $this->assertStringNotContainsString('vs sebelumnya', $teksKartu);
         $this->assertStringNotContainsString('dari saldo awal', $teksKartu);
 
-        // Baris persamaan: 800.000 + 400.000 - 150.000 = 1.050.000.
-        $persamaan = [];
-        foreach ($xpath->query('//*[@data-arus-persamaan]//*[@data-persamaan]') as $node) {
-            $persamaan[$node->getAttribute('data-persamaan')] = trim($node->textContent);
-        }
-        $this->assertSame(['saldo_awal' => 'Rp 800.000', 'total_setor' => 'Rp 400.000', 'total_tarik' => 'Rp 150.000', 'saldo_akhir' => 'Rp 1.050.000'], $persamaan);
-        // I.2: penanda Sesuai/Tidak sesuai dihapus.
+        // Baris persamaan (saldo awal + setoran - penarikan = saldo akhir) dihapus.
+        $this->assertSame(0, $xpath->query('//*[@data-arus-persamaan]')->length);
+        $this->assertSame(0, $xpath->query('//*[@data-persamaan]')->length);
+        // I.2: penanda Sesuai/Tidak sesuai tetap tidak ada.
         $this->assertSame(0, $xpath->query('//*[@data-arus-cek]')->length);
-        $this->assertStringNotContainsString('Sesuai', $xpath->query('//*[@data-arus-persamaan]')->item(0)->textContent);
-        // Operator ASCII; tanpa emoji centang.
+        // Tanpa minus Unicode dan emoji centang.
         $this->assertStringNotContainsString("\u{2212}", $response->getContent());
         $this->assertStringNotContainsString("\u{2713}", $response->getContent());
     }
@@ -880,14 +882,13 @@ class DashboardTest extends TestCase
         $this->assertSame(0, $xpath->query('//*[@data-arus-persamaan]')->length);
     }
 
-    public function test_kpi_bersih_bulan_ini_dan_hari_ini_bertanda_dan_berwarna_sesuai_nilai(): void
+    public function test_kpi_bersih_bulan_ini_bertanda_dan_berwarna_sesuai_nilai(): void
     {
         $rincian = fn () => $this->rincianKartu($this->actingAs($this->admin)->get(route('dashboard'))->getContent(), 'total');
 
-        // Nol: tanpa tanda, stone-900.
+        // Nol: tanpa tanda, stone-900. Baris "Bersih hari ini" dihapus.
         $this->assertSame([
             'Bersih bulan ini' => ['Rp 0', 'text-stone-900'],
-            'Bersih hari ini' => ['Rp 0', 'text-stone-900'],
         ], $rincian());
 
         $anggota = Anggota::factory()->create(['tanggal_bergabung' => '2026-11-03']);
@@ -898,21 +899,19 @@ class DashboardTest extends TestCase
 
         $this->assertSame([
             'Bersih bulan ini' => ['+Rp 90.000', 'text-naik'],
-            'Bersih hari ini' => ['+Rp 20.000', 'text-naik'],
         ], $rincian());
 
         $this->buatTransaksi($anggota, JenisSimpanan::SUKARELA, TransaksiSimpanan::TARIK, 150000, '2026-11-12');
 
         $this->assertSame([
             'Bersih bulan ini' => ['-Rp 60.000', 'text-turun'],
-            'Bersih hari ini' => ['-Rp 130.000', 'text-turun'],
         ], $rincian());
 
         $html = $this->actingAs($this->admin)->get(route('dashboard'))->getContent();
         $this->assertStringNotContainsString("\u{2212}", $html);
     }
 
-    public function test_empat_kartu_ringkasan_putih_bergaris_putus_dengan_dua_baris_rincian(): void
+    public function test_empat_kartu_ringkasan_putih_bergaris_putus_dengan_satu_baris_rincian(): void
     {
         $anggota = Anggota::factory()->create();
         $this->buatTransaksi($anggota, JenisSimpanan::POKOK, TransaksiSimpanan::SETOR, 100000, '2026-11-01');
@@ -923,10 +922,10 @@ class DashboardTest extends TestCase
         $xpath = $this->xpath($html);
 
         $harapan = [
-            'total' => ['Total simpanan', 'Rp 350.000', ['Bersih bulan ini', 'Bersih hari ini']],
-            'anggota' => ['Anggota aktif', '1', ['Baru bulan ini', 'Nonaktif']],
-            'setor' => ['Setoran bulan ini', 'Rp 350.000', ['Hari ini', 'Bulan lalu']],
-            'tarik' => ['Penarikan bulan ini', 'Rp 0', ['Hari ini', 'Bulan lalu']],
+            'total' => ['Total simpanan', 'Rp 350.000', ['Bersih bulan ini']],
+            'anggota' => ['Anggota aktif', '1', ['Baru bulan ini']],
+            'setor' => ['Setoran bulan ini', 'Rp 350.000', ['Bulan lalu']],
+            'tarik' => ['Penarikan bulan ini', 'Rp 0', ['Bulan lalu']],
         ];
 
         $kartu = $xpath->query('//*[@data-kartu-ringkasan]');
@@ -945,7 +944,7 @@ class DashboardTest extends TestCase
             $this->assertStringContainsString($judul, $teks);
             $this->assertStringContainsString($angka, $teks);
 
-            // Garis putus-putus, lalu tepat dua baris rincian.
+            // Garis putus-putus, lalu tepat satu baris rincian.
             $garis = $xpath->query('.//*[@data-garis-putus]', $node);
             $this->assertSame(1, $garis->length);
             $this->assertStringContainsString('border-dashed', $garis->item(0)->getAttribute('class'));
@@ -967,7 +966,7 @@ class DashboardTest extends TestCase
         }
     }
 
-    public function test_rincian_setoran_dan_penarikan_hari_ini_dan_bulan_lalu_dari_data_grafik(): void
+    public function test_rincian_setoran_dan_penarikan_bulan_lalu_dari_data_grafik(): void
     {
         $anggota = Anggota::factory()->create(['tanggal_bergabung' => '2026-01-01']);
         $this->buatTransaksi($anggota, JenisSimpanan::SUKARELA, TransaksiSimpanan::SETOR, 100000, '2026-10-05');
@@ -981,11 +980,9 @@ class DashboardTest extends TestCase
 
         $this->assertEquals(125000, $enamBulan['setor'][4]);
         $this->assertSame([
-            'Hari ini' => ['Rp 12.000', 'text-stone-900'],
             'Bulan lalu' => ['Rp 125.000', 'text-stone-900'],
         ], $this->rincianKartu($html, 'setor'));
         $this->assertSame([
-            'Hari ini' => ['Rp 0', 'text-stone-900'],
             'Bulan lalu' => ['Rp 50.000', 'text-stone-900'],
         ], $this->rincianKartu($html, 'tarik'));
     }
@@ -996,13 +993,11 @@ class DashboardTest extends TestCase
 
         foreach (['setor', 'tarik'] as $jangkar) {
             $this->assertSame([
-                'Hari ini' => ['Rp 0', 'text-stone-900'],
                 'Bulan lalu' => ['Rp 0', 'text-stone-900'],
             ], $this->rincianKartu($html, $jangkar));
         }
         $this->assertSame([
             'Baru bulan ini' => ['0', 'text-stone-900'],
-            'Nonaktif' => ['0', 'text-stone-900'],
         ], $this->rincianKartu($html, 'anggota'));
     }
 

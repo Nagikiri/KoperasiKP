@@ -254,6 +254,11 @@ class PolesTampilanTest extends TestCase
         $info = $xpath->query('//*[@data-info-anggota]')->item(0);
         $this->assertSame('Informasi anggota', trim($xpath->query('./h3', $info)->item(0)->textContent));
 
+        // Dua kotak tersusun atas-bawah (space-y-2), bukan grid dua kolom.
+        $susunan = explode(' ', $xpath->query('./div', $info)->item(0)->getAttribute('class'));
+        $this->assertContains('space-y-2', $susunan);
+        $this->assertNotContains('grid-cols-2', $susunan);
+
         // Budi sudah setor wajib bulan ini; Citra belum. Andi nonaktif tidak dihitung.
         $kotak = $xpath->query('.//*[@data-ringkasan-baris="wajib_masuk_bulan_ini"]', $info)->item(0);
         $this->assertContains('rounded-md', explode(' ', $kotak->getAttribute('class')));
@@ -270,8 +275,9 @@ class PolesTampilanTest extends TestCase
         $this->assertSame('#belum-setor-wajib', $tautan->getAttribute('href'));
         $this->assertSame('1 belum setor →', trim($tautan->textContent));
 
-        // Rata-rata per anggota aktif di kotak sebelahnya.
+        // Rata-rata per anggota aktif di kotak atasnya: satu baris, label kiri dan nominal kanan.
         $rata = $xpath->query('.//*[@data-ringkasan-baris="rata_rata_aktif"]', $info)->item(0);
+        $this->assertContains('justify-between', explode(' ', $rata->getAttribute('class')));
         $this->assertSame('Rata-rata per anggota aktif Rp 205.000', trim(preg_replace('/\s+/', ' ', $rata->textContent)));
 
         // Semua anggota aktif sudah setor: tautan disembunyikan.
